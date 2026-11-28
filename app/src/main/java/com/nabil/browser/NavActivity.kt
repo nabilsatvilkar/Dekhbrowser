@@ -122,7 +122,8 @@ class NavActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startGps() {
         if (watching) return
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
-        for (p in listOf(LocationManager.GPS_PROVIDER) // GPS only: the network provider relies on Google location services) {
+        // GPS only: the network provider relies on Google location services
+        for (p in listOf(LocationManager.GPS_PROVIDER)) {
             try {
                 if (lm.isProviderEnabled(p)) {
                     lm.requestLocationUpdates(p, 1000L, 0f, listener)

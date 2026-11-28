@@ -88,8 +88,18 @@ class Tab(val web: WebView) {
 }
 
 class GestureBar(ctx: Context, private val det: GestureDetector) : LinearLayout(ctx) {
+    var onSwipe: ((Float, Float) -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         det.onTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            downX = ev.x
+            downY = ev.y
+        } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
+            onSwipe?.invoke(ev.x - downX, ev.y - downY)
+        }
         return false
     }
 }
@@ -261,22 +271,13 @@ open class MainActivity : Activity() {
                 cw()?.scrollTo(0, 0)
                 return false
             }
-
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                if (e1 == null) return false
-                val dx = e2.x - e1.x
-                val dy = e2.y - e1.y
-                if (abs(dx) > abs(dy) * 2 && abs(dx) > dp(80)) {
-                    switchBy(if (dx < 0) 1 else -1); return true
-                }
-                if (dy < -dp(60) && abs(dy) > abs(dx) * 2) {
-                    showTabs(); return true
-                }
-                return false
-            }
         })
 
         bar = GestureBar(this, det)
+        bar.onSwipe = { dx, dy ->
+            if (abs(dx) > abs(dy) * 2 && abs(dx) > dp(80)) switchBy(if (dx < 0) 1 else -1)
+            else if (dy < -dp(60) && abs(dy) > abs(dx) * 2) showTabs()
+        }
         bar.orientation = LinearLayout.VERTICAL
         bar.setBackgroundColor(BAR)
 
