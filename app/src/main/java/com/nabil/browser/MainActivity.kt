@@ -505,15 +505,21 @@ open class MainActivity : Activity() {
             }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
+                val mode = prefs.getString("web_loc", "ask") ?: "ask"
                 val h = Uri.parse(origin).host ?: ""
                 val trusted = h.endsWith("google.com") || h.endsWith("waze.com") || h.endsWith("openstreetmap.org")
-                if (!trusted) {
+                if (mode == "off" || (mode == "maps" && !trusted)) {
                     cb.invoke(origin, false, false)
-                } else if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                    cb.invoke(origin, true, false)
+                } else if (trusted) {
+                    grantGeo(origin, cb)
                 } else {
-                    pendingGeo = Pair(origin, cb)
-                    requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 11)
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Share your location?")
+                        .setMessage("$h wants to know where you are.")
+                        .setPositiveButton("Allow") { _, _ -> grantGeo(origin, cb) }
+                        .setNegativeButton("Don't allow") { _, _ -> cb.invoke(origin, false, false) }
+                        .setOnCancelListener { cb.invoke(origin, false, false) }
+                        .show()
                 }
             }
 
@@ -836,6 +842,15 @@ open class MainActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- car mode
+
+    private fun grantGeo(origin: String, cb: GeolocationPermissions.Callback) {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            cb.invoke(origin, true, false)
+        } else {
+            pendingGeo = Pair(origin, cb)
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 11)
+        }
+    }
 
     private fun loadSettings() {
         carMode = startInCar || prefs.getBoolean("car", false)

@@ -98,6 +98,18 @@ class SettingsActivity : Activity() {
         )
         toggle("Request desktop sites by default", "Sites open in their desktop layout", "desktop_default", false)
 
+        section("Location")
+        toggle(
+            "Use network location too",
+            "Wi-Fi and mobile networks help when GPS is weak or missing. May use your device's Google location service.",
+            "net_loc", true
+        )
+        choose(
+            "Websites asking for location", "web_loc",
+            arrayOf("Never", "Map sites only (Google, Waze, OpenStreetMap)", "Ask me each time"),
+            arrayOf("off", "maps", "ask"), "ask"
+        )
+
         section("Car and driving")
         toggle("Car mode", "Big controls, tile home page, screen stays on", "car", false)
         toggle("Pause YouTube video while driving", "Pauses video above 8 km/h (needs location permission)", "speedlock", true)

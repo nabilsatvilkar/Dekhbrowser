@@ -122,8 +122,9 @@ class NavActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startGps() {
         if (watching) return
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
-        // GPS only: the network provider relies on Google location services
-        for (p in listOf(LocationManager.GPS_PROVIDER)) {
+        val providers = mutableListOf(LocationManager.GPS_PROVIDER)
+        if (getSharedPreferences("nb", MODE_PRIVATE).getBoolean("net_loc", true)) providers.add(LocationManager.NETWORK_PROVIDER)
+        for (p in providers) {
             try {
                 if (lm.isProviderEnabled(p)) {
                     lm.requestLocationUpdates(p, 1000L, 0f, listener)
@@ -136,7 +137,12 @@ class NavActivity : Activity(), TextToSpeech.OnInitListener {
         if (!watching) Toast.makeText(this, "Turn on Location / GPS", Toast.LENGTH_LONG).show()
     }
 
+    private var lastGps = 0L
+
     private fun push(l: Location) {
+        // Network fixes are rough: only use them when there has been no GPS fix for 10 seconds.
+        if (l.provider == LocationManager.GPS_PROVIDER) lastGps = System.currentTimeMillis()
+        else if (System.currentTimeMillis() - lastGps < 10000) return
         val sp = if (l.hasSpeed()) l.speed else 0f
         val br = if (l.hasBearing()) l.bearing else -1f
         web.evaluateJavascript("window.onPos&&onPos(${l.latitude},${l.longitude},$sp,$br,${l.accuracy})", null)
