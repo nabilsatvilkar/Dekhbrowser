@@ -1,0 +1,320 @@
+<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+:root{--a:#4fd1c5}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#0b0b0d;color:#f2f2f4;font-family:sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+#top{display:flex;align-items:center;justify-content:space-between;padding:10px 26px 4px}
+#time{font-size:56px;font-weight:300;line-height:1}
+#date{font-size:16px;color:#9a9aa3;margin-top:4px}
+#wx{font-size:26px;color:#d8d8de}
+#spd{text-align:right}
+#sv{font-size:56px;font-weight:300;color:var(--a);line-height:1}
+#su{font-size:16px;color:#9a9aa3;margin-left:6px}
+#gps{font-size:13px;color:#6f6f78}
+#grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;padding:12px 26px;align-content:start}
+.tile{background:#1a1a1e;border-radius:24px;height:136px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px}
+.tile:active,.dk:active{background:#26262c}
+.ic{font-size:46px;height:56px;display:flex;align-items:center;justify-content:center;color:var(--a)}
+.ic img{width:56px;height:56px;border-radius:12px}
+.lb{font-size:17px;margin-top:8px;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.add .ic{color:#6f6f78}
+#dock{display:flex;justify-content:space-around;align-items:center;background:#141417;padding:8px 20px 10px;border-top:1px solid #222}
+.dk{display:flex;flex-direction:column;align-items:center;padding:6px 18px;border-radius:18px;min-width:110px}
+.dk .ic{font-size:36px;height:44px}
+.dk .ic img{width:44px;height:44px}
+.dk .lb{font-size:13px;margin-top:2px;color:#b5b5bd}
+#ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);align-items:center;justify-content:center;z-index:5}
+#ov.show{display:flex}
+#box{background:#17171b;border-radius:24px;width:min(92vw,760px);max-height:92vh;display:flex;flex-direction:column;padding:16px 18px}
+#bh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+#bt{font-size:22px;color:var(--a)}
+button{background:#26262c;color:#fff;border:0;border-radius:14px;padding:14px 18px;font-size:17px}
+button.p{background:var(--a);color:#06201d;font-weight:bold}
+#bb{overflow-y:auto}
+input[type=text]{width:100%;padding:14px 16px;border:0;border-radius:14px;background:#2a2a30;color:#fff;font-size:18px;outline:0;margin-bottom:10px;user-select:text;-webkit-user-select:text}
+.row{display:flex;justify-content:space-between;align-items:center;padding:14px 6px;border-bottom:1px solid #232328;font-size:18px}
+.row small{color:#9a9aa3;font-size:15px;max-width:55%;text-align:right}
+.li{display:flex;align-items:center;padding:10px 6px;font-size:18px;border-bottom:1px solid #232328}
+.li .ic{font-size:30px;height:40px;width:44px;margin-right:12px}
+.li .ic img{width:40px;height:40px}
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.ap{display:flex;flex-direction:column;align-items:center;padding:10px 4px;border-radius:16px}
+.ap:active{background:#26262c}
+.ap .lb{font-size:14px}
+.sw{display:inline-block;width:38px;height:38px;border-radius:19px;margin-left:10px;border:3px solid transparent}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#333;color:#fff;padding:12px 20px;border-radius:20px;font-size:16px;display:none;z-index:9}
+</style></head>
+<body>
+<div id="top">
+  <div><div id="time"></div><div id="date"></div></div>
+  <div id="wx"></div>
+  <div id="spd"><span id="sv">0</span><span id="su">km/h</span><div id="gps">GPS searching&hellip;</div></div>
+</div>
+<div id="grid"></div>
+<div id="dock"></div>
+<div id="ov"><div id="box"><div id="bh"><span id="bt"></span><button id="bx">&#10005;</button></div><div id="bb"></div></div></div>
+<div id="toast"></div>
+<script>
+var $=function(i){return document.getElementById(i)};
+var D=window.Dekh||{apps:function(){return '[]'},icon:function(){return ''},launchApp:function(){},open:function(){},openUrl:function(){},getPref:function(){return ''},setPref:function(){},isDefault:function(){return false},setDefault:function(){}};
+
+var BUILTIN=[
+ {t:'b:browser',l:'Dekh Browser',e:'\uD83C\uDF10'},
+ {t:'b:nav',l:'Dekh Nav',e:'\uD83E\uDDED'},
+ {t:'u:https://www.google.com/maps',l:'Maps (web)',e:'\uD83D\uDDFA\uFE0F'},
+ {t:'u:https://m.youtube.com',l:'YouTube',e:'\u25B6\uFE0F'},
+ {t:'u:https://music.youtube.com',l:'YT Music',e:'\uD83C\uDFB5'},
+ {t:'u:https://radio.garden',l:'Radio',e:'\uD83D\uDCFB'},
+ {t:'p:nav',l:'Navigation app',e:'\uD83D\uDCCD'},
+ {t:'p:music',l:'Music app',e:'\uD83C\uDFA7'},
+ {t:'b:apps',l:'All apps',e:'\u25A6'},
+ {t:'b:home',l:'Home',e:'\uD83C\uDFE0'},
+ {t:'b:bset',l:'Browser settings',e:'\u2699\uFE0F'},
+ {t:'b:lset',l:'Launcher settings',e:'\uD83D\uDEE0\uFE0F'},
+ {t:'b:factory',l:'Original launcher',e:'\u21A9\uFE0F'}
+];
+var DEF={
+ tiles:[{t:'b:browser'},{t:'b:nav'},{t:'u:https://www.google.com/maps'},{t:'u:https://m.youtube.com'},{t:'u:https://music.youtube.com'},{t:'u:https://radio.garden'},{t:'p:music'},{t:'p:nav'},{t:'b:lset'}],
+ dock:[{t:'b:home'},{t:'p:nav'},{t:'p:music'},{t:'b:browser'},{t:'b:apps'}],
+ o:{accent:'#4fd1c5',h24:true,mph:false,weather:true,music:'',nav:''}
+};
+var cfg=null,APPS=[],BYP={},ICONS={};
+
+function clone(x){return JSON.parse(JSON.stringify(x));}
+function loadCfg(){
+ try{cfg=JSON.parse(D.getPref('cfg'));}catch(e){cfg=null;}
+ if(!cfg||!cfg.tiles||!cfg.dock)cfg=clone(DEF);
+ cfg.o=cfg.o||{};
+ for(var k in DEF.o){if(cfg.o[k]===undefined)cfg.o[k]=DEF.o[k];}
+}
+function save(){try{D.setPref('cfg',JSON.stringify(cfg));}catch(e){}}
+function loadApps(){
+ try{APPS=JSON.parse(D.apps());}catch(e){APPS=[];}
+ BYP={};APPS.forEach(function(a){BYP[a.p]=a;});
+}
+function applyAccent(){document.documentElement.style.setProperty('--a',cfg.o.accent);}
+function toast(m){var t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(function(){t.style.display='none';},2200);}
+
+function meta(it){
+ var t=it.t,pre=t.charAt(0),v=t.substring(2),r={l:it.l||'',e:'\u25FB',p:''};
+ if(pre==='a'){var a=BYP[v];r.p=a?v:'';r.l=r.l||(a?a.l:'Missing app');}
+ else if(pre==='p'){
+  var pk=cfg.o[v];
+  if(pk&&BYP[pk]){r.p=pk;r.l=r.l||BYP[pk].l;}
+  else{r.l=r.l||(v==='music'?'Choose music app':'Choose navigation app');r.e=v==='music'?'\uD83C\uDFA7':'\uD83D\uDCCD';}
+ }else{for(var i=0;i<BUILTIN.length;i++){if(BUILTIN[i].t===t){r.l=r.l||BUILTIN[i].l;r.e=BUILTIN[i].e;}}}
+ return r;
+}
+function run(it){
+ var t=it.t,pre=t.charAt(0),v=t.substring(2);
+ if(pre==='a')D.launchApp(v);
+ else if(pre==='u')D.openUrl(v);
+ else if(pre==='p'){var pk=cfg.o[v];if(pk&&BYP[pk])D.launchApp(pk);else chooseApp(v);}
+ else if(pre==='b'){
+  if(v==='apps')showDrawer();
+  else if(v==='lset')showSettings();
+  else if(v==='home')goHome();
+  else D.open(v);
+ }
+}
+
+function press(el,tap,lng){
+ var tm=null,sx=0,sy=0,lg=false;
+ el.addEventListener('pointerdown',function(e){lg=false;sx=e.clientX;sy=e.clientY;tm=setTimeout(function(){lg=true;tm=null;if(lng)lng();},600);});
+ el.addEventListener('pointermove',function(e){if(tm&&(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12)){clearTimeout(tm);tm=null;}});
+ el.addEventListener('pointerup',function(){if(tm){clearTimeout(tm);tm=null;if(!lg)tap();}});
+ el.addEventListener('pointercancel',function(){if(tm){clearTimeout(tm);tm=null;}});
+ el.addEventListener('contextmenu',function(e){e.preventDefault();});
+}
+
+function iconBox(m){
+ var ic=document.createElement('div');ic.className='ic';
+ if(m.p){var im=document.createElement('img');im.setAttribute('data-p',m.p);ic.appendChild(im);}else ic.textContent=m.e;
+ return ic;
+}
+function fillIcons(root){
+ var imgs=[].slice.call(root.querySelectorAll('img[data-p]')),i=0;
+ (function step(){
+  var n=Math.min(i+6,imgs.length);
+  for(;i<n;i++){
+   var im=imgs[i],p=im.getAttribute('data-p'),u=ICONS[p];
+   if(u===undefined){try{u=D.icon(p);}catch(e){u='';}ICONS[p]=u;}
+   if(u)im.src=u;else if(im.parentNode)im.parentNode.textContent='\u25FB';
+  }
+  if(i<imgs.length)setTimeout(step,10);
+ })();
+}
+function tileEl(it,idx,list,isDock){
+ var m=meta(it),d=document.createElement('div');
+ d.className=isDock?'dk':'tile';
+ d.appendChild(iconBox(m));
+ var lb=document.createElement('div');lb.className='lb';lb.textContent=m.l;d.appendChild(lb);
+ press(d,function(){run(it);},function(){itemMenu(list,idx,isDock);});
+ return d;
+}
+function render(){
+ var g=$('grid');g.innerHTML='';
+ cfg.tiles.forEach(function(it,i){g.appendChild(tileEl(it,i,cfg.tiles,false));});
+ var add=document.createElement('div');add.className='tile add';
+ add.innerHTML='<div class="ic">\uFF0B</div><div class="lb">Add</div>';
+ press(add,function(){pick(false,function(t){cfg.tiles.push({t:t});save();render();});},null);
+ g.appendChild(add);
+ var dk=$('dock');dk.innerHTML='';
+ cfg.dock.forEach(function(it,i){dk.appendChild(tileEl(it,i,cfg.dock,true));});
+ fillIcons(document.body);
+}
+
+/* ---------- overlay ---------- */
+function openOv(title,build){$('bt').textContent=title;var b=$('bb');b.innerHTML='';build(b);$('ov').className='show';}
+function closeOv(){$('ov').className='';}
+function btn(label,fn,cls){var b=document.createElement('button');b.textContent=label;if(cls)b.className=cls;b.style.margin='6px 8px 6px 0';b.onclick=fn;return b;}
+function rowEl(label,val,fn){
+ var r=document.createElement('div');r.className='row';
+ var a=document.createElement('span');a.textContent=label;r.appendChild(a);
+ if(val!==null&&val!==undefined){var s=document.createElement('small');s.textContent=val;r.appendChild(s);}
+ if(fn)r.onclick=fn;return r;
+}
+function askText(title,init,cb){
+ openOv(title,function(b){
+  var i=document.createElement('input');i.type='text';i.value=init||'';b.appendChild(i);
+  b.appendChild(btn('Save',function(){closeOv();cb(i.value.trim());},'p'));
+  b.appendChild(btn('Cancel',closeOv));
+ });
+}
+function pick(appsOnly,cb){
+ openOv(appsOnly?'Choose an app':'Choose what this opens',function(b){
+  var q=document.createElement('input');q.type='text';q.placeholder='Search';b.appendChild(q);
+  var list=document.createElement('div');b.appendChild(list);
+  function draw(){
+   var f=q.value.trim().toLowerCase();list.innerHTML='';
+   if(!appsOnly){BUILTIN.forEach(function(x){
+    if(x.t==='b:home')return;
+    if(f&&x.l.toLowerCase().indexOf(f)<0)return;
+    var li=document.createElement('div');li.className='li';
+    var ic=document.createElement('div');ic.className='ic';ic.textContent=x.e;li.appendChild(ic);
+    li.appendChild(document.createTextNode(x.l));li.onclick=function(){closeOv();cb(x.t);};list.appendChild(li);
+   });}
+   APPS.forEach(function(a){
+    if(f&&a.l.toLowerCase().indexOf(f)<0)return;
+    var li=document.createElement('div');li.className='li';
+    li.appendChild(iconBox({p:a.p,e:''}));li.appendChild(document.createTextNode(a.l));
+    li.onclick=function(){closeOv();cb(appsOnly?a.p:'a:'+a.p);};list.appendChild(li);
+   });
+   fillIcons(list);
+  }
+  q.oninput=draw;draw();
+ });
+}
+function chooseApp(kind){
+ pick(true,function(pkg){cfg.o[kind]=pkg;save();render();toast('Saved');});
+}
+function itemMenu(list,idx,isDock){
+ openOv('Edit',function(b){
+  b.appendChild(btn('Change what it opens',function(){
+   pick(false,function(t){list[idx]={t:t};save();render();});
+  }));
+  b.appendChild(btn('Rename',function(){
+   askText('Name',meta(list[idx]).l,function(v){if(v)list[idx].l=v;else delete list[idx].l;save();render();});
+  }));
+  if(!isDock)b.appendChild(btn('Remove',function(){list.splice(idx,1);save();render();closeOv();},'p'));
+  b.appendChild(btn('Cancel',closeOv));
+ });
+}
+
+function showDrawer(){
+ openOv('All apps',function(b){
+  var q=document.createElement('input');q.type='text';q.placeholder='Search apps';b.appendChild(q);
+  var g=document.createElement('div');g.className='apps';b.appendChild(g);
+  function draw(){
+   var f=q.value.trim().toLowerCase();g.innerHTML='';
+   APPS.forEach(function(a){
+    if(f&&a.l.toLowerCase().indexOf(f)<0)return;
+    var d=document.createElement('div');d.className='ap';
+    d.appendChild(iconBox({p:a.p,e:''}));
+    var lb=document.createElement('div');lb.className='lb';lb.textContent=a.l;d.appendChild(lb);
+    press(d,function(){closeOv();D.launchApp(a.p);},function(){cfg.tiles.push({t:'a:'+a.p});save();render();toast('Added to home: '+a.l);});
+    g.appendChild(d);
+   });
+   fillIcons(g);
+  }
+  q.oninput=draw;draw();
+  var h=document.createElement('div');h.style.cssText='color:#6f6f78;font-size:13px;margin-top:8px';h.textContent='Tap to open. Press and hold to add to the home screen.';b.appendChild(h);
+ });
+}
+
+function showSettings(){
+ openOv('Launcher settings',function(b){
+  var def=false;try{def=D.isDefault();}catch(e){}
+  b.appendChild(rowEl('Default home app',def?'Dekh Home is the default':'Not the default yet',null));
+  if(!def)b.appendChild(btn('Make Dekh Home the default',function(){D.setDefault();},'p'));
+  b.appendChild(rowEl('Music app',cfg.o.music&&BYP[cfg.o.music]?BYP[cfg.o.music].l:'Not set',function(){chooseApp('music');}));
+  b.appendChild(rowEl('Navigation app',cfg.o.nav&&BYP[cfg.o.nav]?BYP[cfg.o.nav].l:'Not set',function(){chooseApp('nav');}));
+  var ac=document.createElement('div');ac.className='row';ac.appendChild(document.createTextNode('Accent colour'));
+  var sw=document.createElement('span');
+  ['#4fd1c5','#5b9cff','#ff9f43','#7bd88f','#ff6b81'].forEach(function(c){
+   var s=document.createElement('span');s.className='sw';s.style.background=c;if(c===cfg.o.accent)s.style.borderColor='#fff';
+   s.onclick=function(){cfg.o.accent=c;save();applyAccent();showSettings();};sw.appendChild(s);
+  });
+  ac.appendChild(sw);b.appendChild(ac);
+  b.appendChild(rowEl('Clock',cfg.o.h24?'24-hour':'12-hour',function(){cfg.o.h24=!cfg.o.h24;save();tick();showSettings();}));
+  b.appendChild(rowEl('Speed unit',cfg.o.mph?'mph':'km/h',function(){cfg.o.mph=!cfg.o.mph;save();$('su').textContent=cfg.o.mph?'mph':'km/h';showSettings();}));
+  b.appendChild(rowEl('Weather',cfg.o.weather?'On (uses internet)':'Off',function(){cfg.o.weather=!cfg.o.weather;save();if(!cfg.o.weather)$('wx').textContent='';else lastWx=0;showSettings();}));
+  b.appendChild(rowEl('Browser settings','',function(){closeOv();D.open('bset');}));
+  b.appendChild(rowEl('Open the original launcher','If anything goes wrong',function(){closeOv();D.open('factory');}));
+  b.appendChild(rowEl('Reset home screen layout','',function(){
+   openOv('Reset layout?',function(c){
+    c.appendChild(btn('Reset',function(){var o=cfg.o;cfg=clone(DEF);cfg.o=o;save();render();closeOv();},'p'));
+    c.appendChild(btn('Cancel',closeOv));
+   });
+  }));
+ });
+}
+
+/* ---------- clock, speed, weather ---------- */
+function tick(){
+ var d=new Date(),h=d.getHours(),m=('0'+d.getMinutes()).slice(-2),s;
+ if(cfg.o.h24)s=('0'+h).slice(-2)+':'+m;else s=((h%12)||12)+':'+m+' '+(h<12?'AM':'PM');
+ $('time').textContent=s;
+ $('date').textContent=d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+}
+var lastWx=0;
+function wxIcon(c){
+ if(c===0)return '\u2600\uFE0F';if(c<=3)return '\u26C5';if(c===45||c===48)return '\uD83C\uDF2B\uFE0F';
+ if(c>=51&&c<=57)return '\uD83C\uDF26\uFE0F';if(c>=61&&c<=67)return '\uD83C\uDF27\uFE0F';
+ if(c>=71&&c<=77)return '\u2744\uFE0F';if(c>=80&&c<=82)return '\uD83C\uDF27\uFE0F';if(c>=95)return '\u26C8\uFE0F';
+ return '\u2601\uFE0F';
+}
+function weather(lat,lon){
+ if(!cfg.o.weather)return;
+ var now=Date.now();if(now-lastWx<900000)return;lastWx=now;
+ fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,weather_code')
+  .then(function(r){return r.json();})
+  .then(function(j){var c=j.current;if(c)$('wx').textContent=wxIcon(c.weather_code)+' '+Math.round(c.temperature_2m)+'\u00B0C';})
+  .catch(function(){lastWx=0;});
+}
+window.onPos=function(lat,lon,sp,br){
+ if(sp>=0){
+  var v=sp*(cfg.o.mph?2.23694:3.6);
+  $('sv').textContent=v<1?'0':Math.round(v);
+  $('gps').textContent='GPS locked';
+ }else{$('gps').textContent='Network location (no speed)';}
+ weather(lat,lon);
+};
+
+/* ---------- navigation hooks from native ---------- */
+function goHome(){closeOv();$('grid').scrollTop=0;}
+window.goHome=goHome;
+window.onBackKey=function(){if($('ov').className==='show')closeOv();};
+window.onResumed=function(){loadApps();render();};
+
+$('bx').onclick=closeOv;
+$('ov').addEventListener('click',function(e){if(e.target===$('ov'))closeOv();});
+
+loadCfg();applyAccent();loadApps();render();tick();setInterval(tick,1000);
+$('su').textContent=cfg.o.mph?'mph':'km/h';
+</script>
+</body></html>
